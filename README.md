@@ -46,6 +46,15 @@ A defense-in-depth infrastructure and security validation range engineered aroun
 | ![Rack and Patch Panel](assets/photos/01-rack-and-patch-panel-layout.jpg) | ![Switch Uplinks](assets/photos/02-switch-hardwired-uplinks.jpg) |
 | *Enclosed rack layout with structured cabling and labeled patch runs.* | *Hardwired Cat6/Cat6A switch uplinks enforcing physical/VLAN separation.* |
 
+![Aegis-Seg Zero-Trust Network & VLAN Architecture](assets/architecture/aegis-seg-architecture.png)
+
+### Live Containment & Access Proof
+| Security Control | Verification Artifact |
+| :--- | :--- |
+| **Kali WAN Egress Containment (`DROP outbound`)** | ![Kali Egress Drop](assets/screenshots/kali-egress-drop-proof.png) |
+| **Parrot OS Centralized Telemetry Hub** | ![Parrot Syslog Stream](assets/screenshots/parrot-syslog-stream.png) |
+| **Tailscale Overlay + Pelican PoLP & 2FA** | ![Pelican RBAC Proof](assets/screenshots/pelican-polp-2fa.png) |
+
 > **Full Design & Firewall Docs:** See [`docs/01-architecture-and-segmentation.md`](docs/01-architecture-and-segmentation.md) and [`docs/02-egress-containment-and-workload-isolation.md`](docs/02-egress-containment-and-workload-isolation.md).
 
 ---
