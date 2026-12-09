@@ -1,4 +1,4 @@
-# Aegis-Seg: Zero-Trust Segmented Homelab, Attack/Defense Range & Least-Privilege Infrastructure
+# Aegis-Seg: Zero-Trust Segmented Infrastructure, Attack/Defense Range & Least-Privilege Architecture
 
 ![Aegis-Seg Full Architecture](assets/architecture/aegis-seg-architecture.png)
 
@@ -7,14 +7,40 @@ A defense-in-depth infrastructure and security validation range engineered aroun
 ---
 
 ## Table of Contents
-1. [Architecture & OS Role Separation](#architecture--os-role-separation)
-2. [Defense-in-Depth Security Controls](#defense-in-depth-security-controls)
-3. [Infrastructure Design & Hardware Layout](#infrastructure-design--hardware-layout)
-4. [Pentest Reports & Offensive Engagements](#pentest-reports--offensive-engagements)
-5. [Blue Team Investigations & DFIR Case Logs](#blue-team-investigations--dfir-case-logs)
-6. [Implementation Roadmap & Weekend Execution Plan](#implementation-roadmap--weekend-execution-plan)
-7. [Lessons Learned](#lessons-learned)
-8. [Repository Layout](#repository-layout)
+1. [Architectural Readout & Security Rationale](#architectural-readout--security-rationale)
+2. [Architecture & OS Role Separation](#architecture--os-role-separation)
+3. [Defense-in-Depth Security Controls](#defense-in-depth-security-controls)
+4. [Live Containment & Access Proof](#live-containment--access-proof)
+5. [Pentest Reports & Offensive Engagements](#pentest-reports--offensive-engagements)
+6. [Blue Team Investigations & DFIR Case Logs](#blue-team-investigations--dfir-case-logs)
+7. [Implementation Roadmap & Future Enhancements](#implementation-roadmap--future-enhancements)
+8. [Lessons Learned](#lessons-learned)
+9. [Repository Layout](#repository-layout)
+
+---
+
+## Architectural Readout & Security Rationale
+
+Every tier in `assets/architecture/aegis-seg-architecture.png` enforces a strict trust boundary so compromise or misconfiguration in one plane cannot pivot into adjacent systems:
+
+### Tier 1 — Operator Workstations & Out-of-Band SecOps
+* **Ubuntu WSL2 (`Main` Management Plane):** Sole administrative control host using `ed25519` key-only SSH, local port-forwarding tunnels, and the `cyberlab-ctl` lifecycle CLI. Keeping offensive tools off this plane prevents compromised scripts from harvesting admin SSH keys or credentials.
+* **Kali Linux WSL2 (Red-Team / Attacker Node):** Dedicated exclusively to offensive validation against authorized CyberLab targets, isolated from management SSH agent sockets and production controls.
+* **Travel Router Stateful Firewall:** Sits upstream of the SecOps station and enforces a stateful ingress policy—permitting inbound log/telemetry streams **only** from WSL2 Ubuntu and hardened VPS peers while dropping all other unsolicited inbound traffic.
+* **Parrot OS SecOps Laptop (Out-of-Band Monitoring & DFIR):** Operates independently behind the travel router to run `tcpdump`/`tshark` packet captures, verify WireGuard mesh state, and ingest logs out-of-band.
+
+### Tier 2 — Encrypted WireGuard Overlay Mesh (`Tailscale CGNAT 100.64.0.0/10`)
+* **Identity-Bound Overlay Transport:** Eliminates public exposure of SSH (`22`), Pelican Panel (`8080`), Wings API (`8443`), and CyberLab endpoints (`3000`, `4566`, `8081–8083`).
+* **Peer Role Segregation:**
+  * **Admin Peer (`100.64.10.10`):** Full administrative SSH, panel management, and CyberLab range access.
+  * **Parrot SecOps Peer (`100.64.10.20`):** Out-of-band telemetry, packet audit, and CyberLab inspection paths.
+  * **Delegated Subusers (`Rivers & Shep` — `100.64.20.30`):** Permitted strictly to the Pelican web panel and assigned game console with mandatory TOTP 2FA; blocked at the packet filter from CyberLab ports and host SSH.
+
+### Tier 3A & 3B — Public Perimeter (`192.0.2.1`) & Hardened Remote VPS (`100.64.10.1`)
+* **Untrusted Public Internet (3A):** Public players connect **only** on dedicated UDP gameplay ports; all external probes to SSH, Panel, Wings, or CyberLab are dropped at `UFW`.
+* **Host `UFW` + `iptables DOCKER-USER` (`tailscale0`):** Inspects `tailscale0` source IPs before packets reach Docker bridges—permitting Admin and Parrot peers into CyberLab ports while dropping subusers and blocking lateral bridge pivoting (`virbr-lab` -> Production `DROP`).
+* **Production Hosting Plane (Docker):** Runs `/srv/pelican` (`:8080`) and Wings (`:8443`) bound to Tailscale with single-server RBAC, strong passwords, mandatory 2FA, and an automated `systemd` watchdog.
+* **Isolated CyberLab Bridge (`172.28.0.0/24`):** Hosts ephemeral targets (`LocalStack AWS :4566`, `OWASP Juice Shop :3000`, `DVWA :8081`, `CyberChef :8082`, `Httpbin SSRF :8083`) spun up on demand via `cyberlab-ctl`.
 
 ---
 
@@ -22,58 +48,48 @@ A defense-in-depth infrastructure and security validation range engineered aroun
 
 | Host / Zone | Role & Primary Responsibility | Network & Egress Policy |
 | :--- | :--- | :--- |
-| **Ubuntu Server** *(Management Plane)* | Master management host, container orchestration, and standard baseline connectivity. No offensive tooling installed. | Restricted management access; hardened SSH (key-only, root disabled) and baseline services only. |
-| **Kali Linux** *(Dedicated Attack Host)* | Dedicated offensive security, vulnerability validation, and red-team attack simulation machine. | **External internet egress blocked** (`DROP` outbound WAN) to contain blast radius if compromised; permitted only toward authorized internal lab targets. |
-| **Parrot OS** *(SecOps, Telemetry & DFIR Hub)* | Adversarial simulation, live stack observability, centralized log aggregation, and digital forensics investigation. | Receives syslog/journald and firewall telemetry from hosts/services across zones for real-time correlation and timeline reconstruction. |
-| **Isolated Service Zone** *(Prod / Dev Workloads)* | Hosts the **Cybersecurity/Linux/Networking Learning Platform**, **PocketFlow Budget**, and **Unreal Engine 5.8.1** dev/multiplayer environment. | Isolated on dedicated Docker/VLAN boundaries; shielded from unauthorized lateral movement and external exposure. |
-| **Game Server Zone** *(Pelican + Arma Reforger)* | Dedicated **Arma Reforger** game server managed via **Pelican Panel**. | Accessible strictly over **Tailscale** mesh VPN with strong password policy, mandatory TOTP **2FA**, and single-server least-privilege RBAC. |
+| **Ubuntu WSL2 (`Main`)** *(Management Plane)* | Master management host, container orchestration, `cyberlab-ctl` lifecycle control, and baseline connectivity. No offensive tooling installed. | Restricted management access; hardened `ed25519` SSH and Tailscale tunnels only. |
+| **Kali Linux WSL2** *(Dedicated Attack Host)* | Dedicated offensive security, vulnerability validation, and red-team attack simulation node. | Scoped strictly to authorized CyberLab ports over Tailscale; isolated from production game and management planes. |
+| **Parrot OS + Travel Router** *(SecOps & DFIR Hub)* | Out-of-band observability, packet capture (`tcpdump`/`tshark`), centralized log aggregation, and DFIR timeline verification. | Travel router permits explicit log ingress **only** from WSL2 Ubuntu and VPS peers; all other unsolicited inbound dropped. |
+| **Isolated CyberLab Bridge** *(172.28.0.0/24)* | Hosts `LocalStack AWS`, `OWASP Juice Shop`, `DVWA`, `CyberChef`, and `Httpbin SSRF` for repeatable attack/defense labs. | Tailscale-bound and gated by `iptables DOCKER-USER` peer allowlists; ephemeral lifecycle via `cyberlab-ctl`. |
+| **Production Hosting Plane** *(Pelican + Game Servers)* | Dedicated multiplayer game server hosting managed via **Pelican Panel** and **Wings**. | Accessible strictly over **Tailscale** mesh VPN with strong password policy, mandatory TOTP **2FA**, and single-server least-privilege RBAC. |
 
 ---
 
 ## Defense-in-Depth Security Controls
 
-* **Blast-Radius Containment (Egress Filtering):** The offensive cybersecurity lab cannot initiate external outbound connections. Any simulated payload, misconfigured tool, or compromised test target stays strictly trapped inside the lab boundary.
-* **Centralized Telemetry & Forensics on Parrot OS:** Host authentication logs, firewall drop events, and application telemetry stream back to **Parrot OS**, enabling live stack monitoring during **Kali Linux** simulations and reproducible digital forensics investigations.
-* **Workload Micro-Segmentation:** Higher-trust applications—including the learning platform, **PocketFlow Budget**, and **Unreal Engine 5.8.1** development/testing stack—run on isolated networks separated from the offensive range.
-* **Zero-Trust Delegated Administration:** The **Arma Reforger** operator must authenticate through **Tailscale** before reaching the **Pelican** web interface. Inside Pelican, permissions are scoped *exclusively* to Arma Reforger server controls—denying access to adjacent game servers, host OS shells, or global administrative settings—enforced alongside strong password complexity and **2FA**.
+* **Docker-Aware Packet Enforcement (`DOCKER-USER`):** Enforces source-IP filtering directly in `iptables DOCKER-USER` on `tailscale0` so container port mappings cannot bypass host firewall policies.
+* **Out-of-Band Telemetry & Forensics on Parrot OS:** Host authentication logs, firewall drop events, and mesh telemetry stream behind a stateful travel router to **Parrot OS**, enabling independent verification during **Kali Linux** simulations.
+* **Workload Micro-Segmentation:** Ephemeral CyberLab targets (`172.28.0.0/24`) run on an isolated Docker bridge separated from the production Pelican/Wings plane with inter-bridge forwarding blocked.
+* **Zero-Trust Delegated Administration:** Delegated game server operators (**Rivers** and **Shep**) authenticate through **Tailscale** before reaching **Pelican**, where permissions are scoped *exclusively* to their assigned server controls alongside mandatory **2FA**.
 
 ---
 
-## Infrastructure Design & Hardware Layout
+## Live Containment & Access Proof
 
-| Physical Rack & Patch Panel Topology | Hardwired Switch Uplinks & Segmentation |
-| :---: | :---: |
-| ![Rack and Patch Panel](assets/photos/01-rack-and-patch-panel-layout.jpg) | ![Switch Uplinks](assets/photos/02-switch-hardwired-uplinks.jpg) |
-| *Enclosed rack layout with structured cabling and labeled patch runs.* | *Hardwired Cat6/Cat6A switch uplinks enforcing physical/VLAN separation.* |
+All verification screenshots are sanitized (real Tailscale CGNAT IPs, hostnames, and credentials redacted) and organized under `assets/screenshots/`:
 
-![Aegis-Seg Zero-Trust Network & VLAN Architecture](assets/architecture/aegis-seg-architecture.png)
-
-### Live Containment & Access Proof
-| Security Control | Verification Artifact |
-| :--- | :--- |
-| **Kali WAN Egress Containment (`DROP outbound`)** | ![Kali Egress Drop](assets/screenshots/kali-egress-drop-proof.png) |
-| **Parrot OS Centralized Telemetry Hub** | ![Parrot Syslog Stream](assets/screenshots/parrot-syslog-stream.png) |
-| **Tailscale Overlay + Pelican PoLP & 2FA** | ![Pelican RBAC Proof](assets/screenshots/pelican-polp-2fa.png) |
-
-> **Full Design & Firewall Docs:** See [`docs/01-architecture-and-segmentation.md`](docs/01-architecture-and-segmentation.md) and [`docs/02-egress-containment-and-workload-isolation.md`](docs/02-egress-containment-and-workload-isolation.md).
+| Security Control | Verification Artifact | Enforcement Summary |
+| :--- | :--- | :--- |
+| **Host `UFW` & `iptables DOCKER-USER` Segmentation** | ![Firewall Segmentation Proof](assets/screenshots/01-firewall-segmentation.png) | Default-deny external perimeter plus `DOCKER-USER` peer rules restricting CyberLab ports (`3000`, `4566`, `8081–8083`) exclusively to Admin and Parrot SecOps peers. |
+| **Ephemeral CyberLab Range Lifecycle (`cyberlab-ctl`)** | ![CyberLab Status Proof](assets/screenshots/02-cyberlab-status.png) | Isolated `172.28.0.0/24` containers (`LocalStack AWS`, `Juice Shop`, `DVWA`, `CyberChef`, `Httpbin`) verified healthy with Tailscale-bound listeners. |
+| **Least-Privilege Delegated RBAC & 2FA (Rivers)** | ![Rivers RBAC Proof](assets/screenshots/03a-rivers-rbac-2fa.png) | Scoped subuser operator permissions enforcing single-server isolation, mandatory 2FA, and zero SFTP/host escalation paths. |
+| **Least-Privilege Delegated RBAC & 2FA (Shep)** | ![Shep RBAC Proof](assets/screenshots/03b-shep-rbac-2fa.png) | Granular server console permissions with mandatory 2FA and strict boundary separation from adjacent infrastructure planes. |
+| **Out-of-Band Parrot OS Mesh & Socket Audit** | ![Parrot Mesh Audit Proof](assets/screenshots/04-parrot-mesh-audit.png) | Independent WireGuard/Tailscale peer posture and listening socket audit captured from the Parrot OS SecOps node behind the travel router. |
 
 ---
 
 ## Pentest Reports & Offensive Engagements
 
-Structured red-team simulations executed from **Kali Linux** and **Parrot OS** against authorized lab targets, complete with executive summaries, attack paths, MITRE ATT&CK mappings, and remediation validation.
-
 | Report ID | Date | Target Scope | Attack Vector / Focus | Status | Report Link |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `PT-2026-001` | 2026-11 | Lab Web & Auth Surface | Credential bruteforce, session hardening & WAF/Fail2Ban validation | Remediated | [`reports/pentests/PT-2026-001-web-auth-validation.md`](reports/pentests/PT-2026-001-web-auth-validation.md) |
-| `PT-2026-002` | 2026-11 | Inter-Zone Egress & Pivot | Lateral movement attempt from Kali lab into Isolated Service Zone | Blocked / Verified | [`reports/pentests/PT-2026-002-egress-and-pivot-test.md`](reports/pentests/PT-2026-002-egress-and-pivot-test.md) |
-| `PT-2026-003` | 2026-12 | Pelican RBAC & API Boundary | Privilege escalation & cross-server access test as Arma Reforger subuser | Blocked / Verified | [`reports/pentests/PT-2026-003-pelican-polp-audit.md`](reports/pentests/PT-2026-003-pelican-polp-audit.md) |
+| `PT-2026-002` | 2026-11 | Inter-Zone Egress & Pivot | Lateral movement attempt from Kali lab into Isolated Production Zone | Blocked / Verified | [`reports/pentests/PT-2026-002-egress-and-pivot-test.md`](reports/pentests/PT-2026-002-egress-and-pivot-test.md) |
+| `PT-2026-003` | 2026-12 | Pelican RBAC & API Boundary | Privilege escalation & cross-server access test as delegated subuser | Blocked / Verified | [`reports/pentests/PT-2026-003-pelican-polp-audit.md`](reports/pentests/PT-2026-003-pelican-polp-audit.md) |
 
 ---
 
 ## Blue Team Investigations & DFIR Case Logs
-
-Incident response, telemetry correlation, and forensic timeline investigations conducted on **Parrot OS** using centralized logs and packet captures.
 
 | Case ID | Date | Trigger / Alert Source | Investigation Summary & Forensic Artifacts | Outcome | Case File |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -83,68 +99,54 @@ Incident response, telemetry correlation, and forensic timeline investigations c
 
 ---
 
-## Implementation Roadmap & Weekend Execution Plan
+## Implementation Roadmap & Future Enhancements
 
 ### Phase 1: Repository Initialization & Visual Proof Capture
-- [x] Finalize architecture diagram (`assets/architecture/aegis-seg-architecture.png`)
-- [ ] Capture and redact terminal screenshots across **Ubuntu**, **Kali Linux**, and **Parrot OS**
-- [ ] Capture and redact **Pelican** least-privilege role and **Tailscale** 2FA enforcement screenshots
-- [ ] Run `./scripts/opsec-redact-check.sh` to verify zero leaked IPs, emails, or tokens
+* [x] Finalize vector architecture diagram (`assets/architecture/aegis-seg-architecture.png`)
+* [x] Capture and redact terminal screenshots across **Ubuntu**, **VPS Firewall**, **CyberLab**, and **Parrot OS**
+* [x] Capture and redact **Pelican** least-privilege role and **Tailscale** 2FA enforcement screenshots (`Rivers` & `Shep`)
+* [x] Verify zero leaked IPs, hostnames, or tokens prior to public push
 
 ### Phase 2: Documentation & Sanitized Configs
-- [ ] Publish sanitized firewall rules (`configs-sanitized/firewall/`) proving Kali egress containment
-- [ ] Publish sanitized log-forwarding configs (`configs-sanitized/logging/`) showing telemetry flow to **Parrot OS**
-- [ ] Publish sanitized Tailscale ACL & Pelican RBAC JSON (`configs-sanitized/access-control/`)
+* [ ] Publish sanitized firewall rules (`configs-sanitized/firewall/`) proving `DOCKER-USER` & `UFW` containment
+* [ ] Publish sanitized log-forwarding configs (`configs-sanitized/logging/`) showing telemetry flow to **Parrot OS**
+* [ ] Publish sanitized Tailscale ACL & Pelican RBAC JSON (`configs-sanitized/access-control/`)
 
-### Phase 3: Initial Pentest & Blue Team Case Write-Ups
-- [ ] Complete `PT-2026-001` through `PT-2026-003` markdown reports using standardized templates
-- [ ] Complete `IR-2026-001` through `IR-2026-003` forensic timelines with SHA-256 artifact hashes
-- [ ] Pin `aegis-seg` to GitHub profile and link live in LinkedIn & Resume
+### Phase 3: Hardware Perimeter Upgrade & Continuous Red-Teaming
+* [ ] **OPNsense Hardware Firewall & 802.1Q VLAN Segmentation:** Deploy OPNsense upstream of the local operator and lab environment to enforce stateful inter-VLAN default-deny policies (`MGMT`, `OFFENSE`, `SECOPS`, `PROD`) and an explicit outbound WAN kill-switch for offensive testing interfaces.
+* [ ] **Ongoing Adversarial Validation via [`LuiyTheNinja/Aegis-Strike`](https://github.com/LuiyTheNinja/Aegis-Strike):** Integrate automated attack-path validation and red-team exercises against the isolated CyberLab range using **Aegis-Strike** *(repository kept private during initial attack-path execution; sanitized pentest reports, PCAPs, and remediation findings will be published directly into `reports/pentests/` and `reports/blue-team/` upon completing the first engagement)*.
 
 ---
 
+
 ## Lessons Learned
 
-* **Contain Egress Before Running Offensive Tools:** Blocking outbound internet traffic on the **Kali Linux** lab guarantees that misconfigured exploits or compromised targets cannot phone home or touch external networks.
-* **Centralize Logs on Parrot OS Before Testing:** Shipping syslog, auth, and firewall logs into **Parrot OS** turns simulated attacks into immediate blue-team detection and forensic timeline exercises.
-* **Separate Management, Offense, SecOps, and Production:** Keeping **Ubuntu** (management), **Kali** (attacks), **Parrot OS** (monitoring/DFIR), and isolated apps (**Learning Platform**, **PocketFlow Budget**, **Unreal Engine 5.8.1**) decoupled eliminates accidental cross-talk.
+* **Filter Docker Traffic in `DOCKER-USER`, Not Just `UFW`:** Standard `UFW` `INPUT` rules do not stop forwarded packets destined for published Docker ports; anchoring peer allowlists in `iptables DOCKER-USER` closes that gap cleanly.
+* **Centralize Logs Behind a Stateful Boundary Before Testing:** Shipping logs into **Parrot OS** behind a travel router with explicit source allowlists turns every offensive test into an immediate blue-team detection exercise.
+* **Separate Management, Offense, SecOps, and Production:** Keeping **Ubuntu WSL2** (management), **Kali WSL2** (attacks), **Parrot OS** (monitoring/DFIR), and production game servers decoupled eliminates accidental cross-talk.
 * **Pair Network Identity with RBAC & 2FA:** Requiring **Tailscale** before **Pelican** even loads—combined with single-server RBAC, strong passwords, and **2FA**—closes off lateral movement for delegated operators.
 
 ---
 
 ## Repository Layout
 
-```text
-aegis-seg/
-├── README.md
-├── LICENSE
-├── .gitignore
-├── docs/
-│   ├── 01-architecture-and-segmentation.md
-│   ├── 02-egress-containment-and-workload-isolation.md
-│   ├── 03-parrot-telemetry-and-forensics.md
-│   └── 04-least-privilege-pelican-and-tailscale.md
-├── reports/
-│   ├── pentests/
-│   │   ├── TEMPLATE-pentest-report.md
-│   │   ├── PT-2026-001-web-auth-validation.md
-│   │   ├── PT-2026-002-egress-and-pivot-test.md
-│   │   └── PT-2026-003-pelican-polp-audit.md
-│   └── blue-team/
-│       ├── TEMPLATE-blue-team-investigation.md
-│       ├── IR-2026-001-auth-burst-correlation.md
-│       ├── IR-2026-002-lab-egress-containment-audit.md
-│       └── IR-2026-003-tailscale-pelican-session-audit.md
-├── configs-sanitized/
-│   ├── firewall/
-│   ├── logging/
-│   └── access-control/
-├── scripts/
-│   ├── verify-isolation.sh
-│   ├── collect-proof-bundle.sh
-│   └── opsec-redact-check.sh
-└── assets/
-    ├── architecture/
-    ├── screenshots/
-    └── photos/
-```
+    aegis-seg/
+    ├── README.md
+    ├── LICENSE
+    ├── .gitignore
+    ├── docs/
+    ├── reports/
+    │   ├── pentests/
+    │   └── blue-team/
+    ├── configs-sanitized/
+    ├── scripts/
+    └── assets/
+        ├── architecture/
+        │   └── aegis-seg-architecture.png
+        ├── screenshots/
+        │   ├── 01-firewall-segmentation.png
+        │   ├── 02-cyberlab-status.png
+        │   ├── 03a-rivers-rbac-2fa.png
+        │   ├── 03b-shep-rbac-2fa.png
+        │   └── 04-parrot-mesh-audit.png
+        └── photos/
