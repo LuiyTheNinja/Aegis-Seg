@@ -179,16 +179,9 @@ This section outlines the planned next stages for **Aegis-Seg**: integrating an 
 
 ### 1. OPNsense Hardware Perimeter & 802.1Q VLAN Segmentation
 
-Place a dedicated **OPNsense** hardware firewall upstream of operator workstations, the travel router, and local switching/hypervisor infrastructure (`Cisco Catalyst 3750` / `2950` switches, `Dell PowerEdge R620` / `Proxmox VE`) to enforce stateful zone isolation:
+Place a dedicated **OPNsense** hardware firewall upstream of operator workstations, the travel router, and local switching/hypervisor infrastructure to enforce stateful zone isolation: 
+**Still Planning**
 
-- **Planned 802.1Q VLAN Zones:**
-  - `VLAN 10` (`MGMT`) — Administrative control hosts (`Ubuntu WSL2` management plane) and out-of-band management interfaces.
-  - `VLAN 20` (`OFFENSE`) — Dedicated offensive testing interfaces (`Kali Linux` / attack range) behind a **default-deny WAN kill-switch** so simulated payloads or misconfigured tools cannot reach the external internet.
-  - `VLAN 30` (`SECOPS`) — `Parrot OS` telemetry, packet capture, and SIEM/DFIR collection behind stateful ingress rules.
-  - `VLAN 40` (`PROD_LAB`) — Local hypervisor/lab workloads (`Proxmox VE` / `Dell PowerEdge R620`) isolated from offensive traffic unless explicitly permitted.
-- **Firewall & Routing Policy:**
-  - Default-deny inter-VLAN routing with explicit allow rules only where needed (such as log forwarding to `VLAN 30` or authorized targets in `VLAN 20`).
-  - Keep management (`SSH`, `Pelican`, `Wings`) off public WAN interfaces—maintain control-plane access over the **Tailscale** overlay mesh.
 
 ### 2. Scaling Game Servers on Pelican & Wings
 
@@ -203,7 +196,7 @@ Scale **Pelican Panel** and **Wings** game server hosting (such as additional `A
 
 ### 3. Honeypot Deployment & Parrot OS Telemetry Correlation
 
-Add a dedicated honeypot sensor (aligned with the `sentinel-node` pattern—such as **Cowrie** for SSH/Telnet lures with **Prometheus / Grafana / Loki / Promtail** observability) to observe attacker behavior without risking production or lab workloads:
+Add a dedicated honeypot sensor on a separate node/server (aligned with the `sentinel-node` pattern—such as **Cowrie** for SSH/Telnet lures with **Prometheus / Grafana / Loki / Promtail** observability) to observe attacker behavior without risking production or lab workloads:
 
 - **Isolation & Log Shipping:**
   - Run the honeypot inside its own isolated container and network namespace—sharing zero credentials, SSH keys, or internal Docker bridges with Pelican/Wings or `CyberLab`.
@@ -225,7 +218,7 @@ Before pushing planned-upgrade documentation and diagrams to GitHub, capture and
 
 ### 5. Execution Sequence
 
-1. **Hardware & Topology Prep:** Finalize OPNsense appliance placement, `802.1Q` VLAN IDs, and upgraded VPS specs/IP.
+1. **Hardware & Topology Prep:** Finalize OPNsense appliance placement, and upgraded VPS specs/IP.
 2. **VPS & Honeypot Rollout:** Provision the upgraded VPS (`Pelican`, `Wings`, `CyberLab`, and isolated honeypot) and verify `UFW`, `iptables DOCKER-USER`, and `Tailscale` rules.
 3. **Repository Update & Push:** Clone `LuiyTheNinja/Aegis-Seg` into `Ubuntu WSL2` (`Main`), add the planned-state screenshots and updated `README.md` / `docs/`, run the leak check, and push to `origin/main`.
 
