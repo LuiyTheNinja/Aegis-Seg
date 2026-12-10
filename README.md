@@ -175,7 +175,7 @@ All verification screenshots are sanitized (real Tailscale CGNAT IPs, hostnames,
 
 ## Planned Upgrades & Expansion Roadmap
 
-This section outlines the planned next stages for **Aegis-Seg**: integrating an **OPNsense** hardware firewall with **802.1Q VLAN** segmentation, expanding **Pelican / Wings** game server capacity, deploying an isolated **honeypot** feeding **Parrot OS** telemetry, capturing sanitized **planned-state** screenshots, and running continuous adversarial validation via **`Aegis-Strike`**.
+This section outlines the planned next stages for **Aegis-Seg**: integrating an **OPNsense** hardware firewall with **802.1Q VLAN** segmentation, expanding **Pelican / Wings** game server capacity, deploying an isolated **honeypot** feeding **Parrot OS** telemetry, capturing sanitized **planned-state** screenshots, and running continuous adversarial validation via **`Aegis-Strike`**. **WIP - Currently Private**
 
 ### 1. OPNsense Hardware Perimeter & 802.1Q VLAN Segmentation
 
