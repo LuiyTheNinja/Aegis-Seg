@@ -242,3 +242,11 @@ GitHub: [`https://github.com/LuiyTheNinja`](https://github.com/LuiyTheNinja)
 - **Infrastructure & Segmentation:** Linux server administration, Docker & container isolation, `UFW` & `iptables DOCKER-USER`, `802.1Q` VLANs, Cisco routing/switching (`Catalyst 3750` / `2950` / `2800`), `Proxmox VE` / `Dell PowerEdge`, and `Tailscale` mesh networking.
 - **Offensive & Defensive Validation:** `Kali Linux`, `Parrot OS` out-of-band telemetry & DFIR, `Suricata`, `Wazuh`, `Grafana` / `Loki` / `Prometheus` / `Cowrie`, RBAC & 2FA enforcement, and `Aegis-Strike` attack-path validation.
 - **Automation & Tooling:** Python, Bash, PowerShell, C++20, Rust, SQL/KQL, and Terraform.
+
+## Copyright
+
+Copyright (c) 2026 James Cooper. All Rights Reserved.
+
+No permission is granted to copy, modify, distribute, or use this software or its source code for any purpose without explicit written permission from the author.
+
+
